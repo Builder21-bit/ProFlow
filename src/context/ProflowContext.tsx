@@ -80,6 +80,7 @@ interface ProflowContextValue {
     input: { name: string; provider: string; accentColor: AccentColor }
   ) => Promise<void>;
   toggleArchiveAiAccount: (accountId: string, archived: boolean) => Promise<void>;
+  setAiAccountTokenPercent: (accountId: string, percent: number) => void;
   addSubject: (input: {
     name: string;
     targetHoursPerWeek: number;
@@ -288,6 +289,7 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
             provider: cleanProvider,
             accentColor: input.accentColor,
             archived: false,
+            tokenRemainingPercent: 100,
             createdAt: now,
             updatedAt: now,
           },
@@ -338,6 +340,22 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
         ...prev,
         aiAccounts: prev.aiAccounts.map((a) =>
           a.id === accountId ? { ...a, archived, updatedAt: now } : a
+        ),
+      }));
+    },
+    [updateWorkspace]
+  );
+
+  const setAiAccountTokenPercent = useCallback(
+    (accountId: string, percent: number) => {
+      const clamped = Math.round(Math.min(100, Math.max(0, Number(percent) || 0)));
+      const now = Date.now();
+      updateWorkspace((prev) => ({
+        ...prev,
+        aiAccounts: prev.aiAccounts.map((a) =>
+          a.id === accountId
+            ? { ...a, tokenRemainingPercent: clamped, updatedAt: now }
+            : a
         ),
       }));
     },
@@ -496,6 +514,7 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
       addAiAccount,
       editAiAccount,
       toggleArchiveAiAccount,
+      setAiAccountTokenPercent,
       addSubject,
       editSubject,
       toggleArchiveSubject,
@@ -525,6 +544,7 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
       addAiAccount,
       editAiAccount,
       toggleArchiveAiAccount,
+      setAiAccountTokenPercent,
       addSubject,
       editSubject,
       toggleArchiveSubject,

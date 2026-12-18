@@ -146,6 +146,7 @@ export interface AiAccount {
   provider: string;
   accentColor: AccentColor;
   archived: boolean;
+  tokenRemainingPercent?: number;
   createdAt?: number;
   updatedAt?: number;
 }

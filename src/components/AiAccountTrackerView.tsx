@@ -23,7 +23,13 @@ const STATUS_OPTIONS: { value: '' | AiAccountStatus; label: string }[] = [
 ];
 
 export function AiAccountTrackerView() {
-  const { aiAccounts, dailyRecords, calendarType, saveDailyRecords } = useProflow();
+  const {
+    aiAccounts,
+    dailyRecords,
+    calendarType,
+    saveDailyRecords,
+    setAiAccountTokenPercent,
+  } = useProflow();
   const [drafts, setDrafts] = useState<Record<string, AiDraftRow>>({});
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -334,14 +340,59 @@ export function AiAccountTrackerView() {
                   <th className="min-w-[92px] px-2.5 sm:px-3 py-3 text-xs font-bold text-[var(--ink)] whitespace-nowrap">
                     Rest Day
                   </th>
-                  {activeAccounts.map((acc) => (
-                    <th
-                      key={acc.id}
-                      className="min-w-[165px] sm:min-w-[195px] px-2.5 sm:px-3 py-3 text-xs font-bold text-[var(--ink)] whitespace-nowrap"
-                    >
-                      {acc.name}
-                    </th>
-                  ))}
+                  {activeAccounts.map((acc) => {
+                    const tokenPct = acc.tokenRemainingPercent ?? 100;
+                    const fillColor =
+                      tokenPct >= 50
+                        ? '#4ade80'
+                        : tokenPct >= 20
+                        ? '#fbaa47'
+                        : '#f43f5e';
+                    const textTone =
+                      tokenPct >= 50
+                        ? 'text-emerald-600 dark:text-[#4ade80]'
+                        : tokenPct >= 20
+                        ? 'text-orange-600 dark:text-[#fbaa47]'
+                        : 'text-rose-600 dark:text-rose-400';
+
+                    return (
+                      <th
+                        key={acc.id}
+                        className="min-w-[172px] sm:min-w-[200px] px-2.5 sm:px-3 py-2.5 text-left align-top"
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xs font-bold text-[var(--ink)] truncate">
+                            {acc.name}
+                          </span>
+                          <span className="text-[10px] font-medium text-[var(--mute)] shrink-0">
+                            {acc.provider}
+                          </span>
+                        </div>
+
+                        <div className="mt-1.5 space-y-1">
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={tokenPct}
+                            aria-label={`${acc.name} remaining tokens percentage`}
+                            onChange={(e) =>
+                              setAiAccountTokenPercent(acc.id, Number(e.target.value))
+                            }
+                            style={{
+                              background: `linear-gradient(to right, ${fillColor} 0%, ${fillColor} ${tokenPct}%, var(--line) ${tokenPct}%, var(--line) 100%)`,
+                            }}
+                            className="proflow-token-slider w-full block"
+                          />
+                          <div className="flex items-center justify-between text-[10px] font-mono tabular-nums leading-none">
+                            <span className={`font-bold ${textTone}`}>{tokenPct}% left</span>
+                            <span className="text-[var(--mute)]">{100 - tokenPct}% used</span>
+                          </div>
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">

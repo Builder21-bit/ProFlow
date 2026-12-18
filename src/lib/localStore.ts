@@ -84,6 +84,7 @@ function createDefaultWorkspaceState(): LocalWorkspaceState {
     provider: acc.provider,
     accentColor: acc.accentColor,
     archived: false,
+    tokenRemainingPercent: 100,
     createdAt: now,
     updatedAt: now,
   }));
@@ -128,7 +129,16 @@ export function loadLocalWorkspace(): LocalWorkspaceState {
       : [];
     const aiAccounts =
       Array.isArray(parsed.aiAccounts) && parsed.aiAccounts.length > 0
-        ? [...parsed.aiAccounts].sort((a, b) => a.name.localeCompare(b.name))
+        ? parsed.aiAccounts
+            .map((acc) => ({
+              ...acc,
+              tokenRemainingPercent:
+                typeof acc.tokenRemainingPercent === 'number' &&
+                Number.isFinite(acc.tokenRemainingPercent)
+                  ? Math.round(Math.min(100, Math.max(0, acc.tokenRemainingPercent)))
+                  : 100,
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name))
         : defaults.aiAccounts;
     const subjects =
       Array.isArray(parsed.subjects) && parsed.subjects.length > 0
