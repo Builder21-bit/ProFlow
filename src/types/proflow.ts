@@ -1,5 +1,3 @@
-import type { Timestamp } from 'firebase/firestore';
-
 export type NavSection =
   | 'dashboard'
   | 'ai-accounts'
@@ -131,27 +129,14 @@ export const ACCENT_COLORS: {
   },
 ];
 
-export interface UserProfile {
-  uid: string;
-  email: string;
-  displayName: string;
-  photoURL?: string;
-  theme: ThemeMode;
-  calendarType: CalendarType;
-  activePeriodId: string;
-  defaultsSeeded?: boolean;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
-}
-
 export interface TrackingPeriod {
   id: string;
   ownerId: string;
   name: string;
   startDate: string;
   endDate: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface AiAccount {
@@ -161,8 +146,8 @@ export interface AiAccount {
   provider: string;
   accentColor: AccentColor;
   archived: boolean;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface Subject {
@@ -172,8 +157,8 @@ export interface Subject {
   targetHoursPerWeek: number;
   accentColor: AccentColor;
   archived: boolean;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface DailyRecord {
@@ -187,8 +172,8 @@ export interface DailyRecord {
   studyLabNm: boolean;
   didRead: boolean;
   notes: string;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export type DailyRecordPatch = Partial<

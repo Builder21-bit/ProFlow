@@ -9,70 +9,28 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  where,
-} from 'firebase/firestore';
-import type {
-  AccentColor,
-  AiAccount,
-  CalendarType,
-  DailyRecord,
-  DailyRecordPatch,
-  Subject,
-  ThemeMode,
-  TrackingPeriod,
-  UserProfile,
+  SCHEMA_LIMITS,
+  type AccentColor,
+  type AiAccount,
+  type CalendarType,
+  type DailyRecord,
+  type DailyRecordPatch,
+  type Subject,
+  type ThemeMode,
+  type TrackingPeriod,
 } from '../types/proflow';
-import {
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-  testConnection,
-} from '../lib/firebase';
-import {
-  createAiAccount,
-  createSubject,
-  createTrackingPeriod,
-  deleteTrackingPeriod,
-  ensureUserProfile,
-  resetUserTrackingData,
-  saveDailyRecordsBatch,
-  seedDefaultEntitiesIfNeeded,
-  setAiAccountArchived,
-  setSubjectArchived,
-  updateAiAccount,
-  updateSubject,
-  updateTrackingPeriod,
-  updateUserPreferences,
-} from '../lib/firestoreStore';
 import { getTodayLocalDateKey } from '../lib/calendar';
 import { getPeriodStatus, sortPeriodsDescending } from '../lib/periods';
-
-const LOCAL_THEME_KEY = 'proflow_theme';
-
-function readInitialTheme(): ThemeMode {
-  try {
-    const stored = window.localStorage.getItem(LOCAL_THEME_KEY);
-    if (stored === 'light' || stored === 'dark') {
-      return stored;
-    }
-  } catch {
-    // Ignore storage failures
-  }
-  return 'dark';
-}
+import {
+  generateLocalId,
+  loadLocalWorkspace,
+  LOCAL_OWNER_ID,
+  sanitizeAiStatuses,
+  sanitizeSubjectIds,
+  sanitizeText,
+  saveLocalWorkspace,
+  type LocalWorkspaceState,
+} from '../lib/localStore';
 
 function applyThemeToDom(theme: ThemeMode): void {
   const root = document.documentElement;
@@ -80,11 +38,6 @@ function applyThemeToDom(theme: ThemeMode): void {
     root.classList.add('dark');
   } else {
     root.classList.remove('dark');
-  }
-  try {
-    window.localStorage.setItem(LOCAL_THEME_KEY, theme);
-  } catch {
-    // Ignore storage failures
   }
 }
 
@@ -95,12 +48,6 @@ export interface UnsavedGuardHandler {
 }
 
 interface ProflowContextValue {
-  user: User | null;
-  authReady: boolean;
-  dataReady: boolean;
-  authError: string | null;
-  signingIn: boolean;
-  profile: UserProfile | null;
   theme: ThemeMode;
   calendarType: CalendarType;
   periods: TrackingPeriod[];
@@ -114,8 +61,6 @@ interface ProflowContextValue {
   runWithUnsavedCheck: (action: () => void) => void;
   pendingNavigationAction: (() => void) | null;
   resolvePendingNavigation: (mode: 'save' | 'discard' | 'cancel') => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
-  signOut: () => Promise<void>;
   setTheme: (theme: ThemeMode) => Promise<void>;
   setCalendarType: (calendarType: CalendarType) => Promise<void>;
   setActivePeriodId: (periodId: string) => Promise<void>;
@@ -152,210 +97,26 @@ interface ProflowContextValue {
 const ProflowContext = createContext<ProflowContextValue | null>(null);
 
 export function ProflowProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [profileReady, setProfileReady] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [localTheme, setLocalTheme] = useState<ThemeMode>(readInitialTheme);
-  const [periods, setPeriods] = useState<TrackingPeriod[]>([]);
-  const [aiAccounts, setAiAccounts] = useState<AiAccount[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [dailyRecords, setDailyRecords] = useState<Record<string, DailyRecord>>({});
-  const [firestoreError, setFirestoreError] = useState<Error | null>(null);
+  const [workspace, setWorkspace] = useState<LocalWorkspaceState>(() => loadLocalWorkspace());
 
   const guardRef = useRef<UnsavedGuardHandler | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
-  if (firestoreError) {
-    throw firestoreError;
-  }
-
   useEffect(() => {
-    void testConnection();
-  }, []);
+    applyThemeToDom(workspace.theme);
+  }, [workspace.theme]);
 
-  const effectiveTheme: ThemeMode = profile?.theme ?? localTheme;
-
-  useEffect(() => {
-    applyThemeToDom(effectiveTheme);
-  }, [effectiveTheme]);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      setAuthError(null);
-
-      if (!nextUser) {
-        setProfile(null);
-        setProfileReady(false);
-        setPeriods([]);
-        setAiAccounts([]);
-        setSubjects([]);
-        setDailyRecords({});
-        return;
-      }
-
-      setProfileReady(false);
-      try {
-        const ensured = await ensureUserProfile(nextUser, readInitialTheme());
-        await seedDefaultEntitiesIfNeeded(nextUser.uid, ensured);
-        setProfile(ensured);
-        setProfileReady(true);
-      } catch (error) {
-        setFirestoreError(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
-
-    return unsubscribe;
-  }, []);
-
-  const uid = user?.uid ?? null;
-
-  useEffect(() => {
-    if (!authReady || !uid || !profileReady) return;
-
-    const userPath = `users/${uid}`;
-    const unsubProfile = onSnapshot(
-      doc(db, 'users', uid),
-      (snap) => {
-        if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
-        }
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.GET, userPath);
-        } catch (wrapped) {
-          setFirestoreError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
-      }
-    );
-
-    const periodsPath = `users/${uid}/periods`;
-    const periodsQuery = query(
-      collection(db, 'users', uid, 'periods'),
-      where('ownerId', '==', uid),
-      limit(100)
-    );
-    const unsubPeriods = onSnapshot(
-      periodsQuery,
-      (snapshot) => {
-        const list = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<TrackingPeriod, 'id'>),
-        }));
-        setPeriods(sortPeriodsDescending(list));
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, periodsPath);
-        } catch (wrapped) {
-          setFirestoreError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
-      }
-    );
-
-    const accountsPath = `users/${uid}/aiAccounts`;
-    const accountsQuery = query(
-      collection(db, 'users', uid, 'aiAccounts'),
-      where('ownerId', '==', uid),
-      limit(100)
-    );
-    const unsubAccounts = onSnapshot(
-      accountsQuery,
-      (snapshot) => {
-        const list = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<AiAccount, 'id'>),
-        }));
-        list.sort((a, b) => a.name.localeCompare(b.name));
-        setAiAccounts(list);
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, accountsPath);
-        } catch (wrapped) {
-          setFirestoreError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
-      }
-    );
-
-    const subjectsPath = `users/${uid}/subjects`;
-    const subjectsQuery = query(
-      collection(db, 'users', uid, 'subjects'),
-      where('ownerId', '==', uid),
-      limit(100)
-    );
-    const unsubSubjects = onSnapshot(
-      subjectsQuery,
-      (snapshot) => {
-        const list = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Subject, 'id'>),
-        }));
-        list.sort((a, b) => a.name.localeCompare(b.name));
-        setSubjects(list);
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, subjectsPath);
-        } catch (wrapped) {
-          setFirestoreError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
-      }
-    );
-
-    const recordsPath = `users/${uid}/dailyRecords`;
-    const recordsQuery = query(
-      collection(db, 'users', uid, 'dailyRecords'),
-      where('ownerId', '==', uid),
-      limit(500)
-    );
-    const unsubRecords = onSnapshot(
-      recordsQuery,
-      (snapshot) => {
-        const nextMap: Record<string, DailyRecord> = {};
-        for (const d of snapshot.docs) {
-          const data = d.data() as Partial<DailyRecord>;
-          nextMap[d.id] = {
-            id: d.id,
-            ownerId: data.ownerId ?? uid,
-            date: data.date ?? d.id,
-            isRestDay: Boolean(data.isRestDay),
-            aiStatuses: data.aiStatuses ?? {},
-            studySubjectIds: Array.isArray(data.studySubjectIds) ? data.studySubjectIds : [],
-            studyLabDsa: Boolean(data.studyLabDsa),
-            studyLabNm: Boolean(data.studyLabNm),
-            didRead: Boolean(data.didRead),
-            notes: data.notes ?? '',
-            createdAt: data.createdAt,
-            updatedAt: data.updatedAt,
-          };
-        }
-        setDailyRecords(nextMap);
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, recordsPath);
-        } catch (wrapped) {
-          setFirestoreError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
-      }
-    );
-
-    return () => {
-      unsubProfile();
-      unsubPeriods();
-      unsubAccounts();
-      unsubSubjects();
-      unsubRecords();
-    };
-  }, [authReady, uid, profileReady]);
+  const updateWorkspace = useCallback(
+    (updater: (prev: LocalWorkspaceState) => LocalWorkspaceState) => {
+      setWorkspace((prev) => {
+        const next = updater(prev);
+        saveLocalWorkspace(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const registerUnsavedGuard = useCallback((guard: UnsavedGuardHandler | null) => {
     guardRef.current = guard;
@@ -389,127 +150,231 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
   );
 
   const todayKey = getTodayLocalDateKey();
-  const effectiveCalendarType: CalendarType = profile?.calendarType ?? 'gregorian';
 
   const activePeriod = useMemo<TrackingPeriod | null>(() => {
-    if (periods.length === 0) return null;
-    const preferredId = profile?.activePeriodId;
-    if (preferredId) {
-      const match = periods.find((p) => p.id === preferredId);
+    if (workspace.periods.length === 0) return null;
+    if (workspace.activePeriodId) {
+      const match = workspace.periods.find((p) => p.id === workspace.activePeriodId);
       if (match) return match;
     }
-    const current = periods.find((p) => getPeriodStatus(p, todayKey) === 'active');
-    return current ?? periods[0] ?? null;
-  }, [periods, profile?.activePeriodId, todayKey]);
-
-  const signInWithGoogle = useCallback(async () => {
-    setSigningIn(true);
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unable to sign in with Google.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
-      }
-    } finally {
-      setSigningIn(false);
-    }
-  }, []);
-
-  const signOut = useCallback(async () => {
-    await firebaseSignOut(auth);
-  }, []);
+    const current = workspace.periods.find((p) => getPeriodStatus(p, todayKey) === 'active');
+    return current ?? workspace.periods[0] ?? null;
+  }, [workspace.periods, workspace.activePeriodId, todayKey]);
 
   const setTheme = useCallback(
     async (theme: ThemeMode) => {
-      setLocalTheme(theme);
       applyThemeToDom(theme);
-      if (uid && profileReady) {
-        await updateUserPreferences(uid, { theme });
-      }
+      updateWorkspace((prev) => ({ ...prev, theme }));
     },
-    [uid, profileReady]
+    [updateWorkspace]
   );
 
   const setCalendarType = useCallback(
     async (calendarType: CalendarType) => {
-      if (!uid || !profileReady) return;
-      await updateUserPreferences(uid, { calendarType });
+      updateWorkspace((prev) => ({ ...prev, calendarType }));
     },
-    [uid, profileReady]
+    [updateWorkspace]
   );
 
   const setActivePeriodId = useCallback(
     async (periodId: string) => {
-      if (!uid || !profileReady) return;
-      await updateUserPreferences(uid, { activePeriodId: periodId });
+      updateWorkspace((prev) => ({ ...prev, activePeriodId: periodId }));
     },
-    [uid, profileReady]
+    [updateWorkspace]
   );
 
   const addPeriod = useCallback(
     async (input: { name: string; startDate: string; endDate: string }) => {
-      if (!uid) throw new Error('Must be signed in.');
-      const newId = await createTrackingPeriod(uid, input);
-      await updateUserPreferences(uid, { activePeriodId: newId });
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.PERIOD_NAME_MAX);
+      if (!cleanName) throw new Error('Period name cannot be empty.');
+      if (
+        !SCHEMA_LIMITS.DATE_KEY_REGEX.test(input.startDate) ||
+        !SCHEMA_LIMITS.DATE_KEY_REGEX.test(input.endDate)
+      ) {
+        throw new Error('Dates must follow YYYY-MM-DD format.');
+      }
+      if (input.startDate > input.endDate) {
+        throw new Error('Start date cannot be after end date.');
+      }
+
+      const newId = generateLocalId('period');
+      const now = Date.now();
+      const nextPeriod: TrackingPeriod = {
+        id: newId,
+        ownerId: LOCAL_OWNER_ID,
+        name: cleanName,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        createdAt: now,
+        updatedAt: now,
+      };
+      updateWorkspace((prev) => ({
+        ...prev,
+        activePeriodId: newId,
+        periods: sortPeriodsDescending([...prev.periods, nextPeriod]),
+      }));
       return newId;
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const editPeriod = useCallback(
     async (periodId: string, input: { name: string; startDate: string; endDate: string }) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await updateTrackingPeriod(uid, periodId, input);
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.PERIOD_NAME_MAX);
+      if (!cleanName) throw new Error('Period name cannot be empty.');
+      if (
+        !SCHEMA_LIMITS.DATE_KEY_REGEX.test(input.startDate) ||
+        !SCHEMA_LIMITS.DATE_KEY_REGEX.test(input.endDate)
+      ) {
+        throw new Error('Dates must follow YYYY-MM-DD format.');
+      }
+      if (input.startDate > input.endDate) {
+        throw new Error('Start date cannot be after end date.');
+      }
+
+      const now = Date.now();
+      updateWorkspace((prev) => ({
+        ...prev,
+        periods: sortPeriodsDescending(
+          prev.periods.map((p) =>
+            p.id === periodId
+              ? {
+                  ...p,
+                  name: cleanName,
+                  startDate: input.startDate,
+                  endDate: input.endDate,
+                  updatedAt: now,
+                }
+              : p
+          )
+        ),
+      }));
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const removePeriod = useCallback(
     async (periodId: string) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await deleteTrackingPeriod(uid, periodId);
-      if (profile?.activePeriodId === periodId) {
-        const remaining = periods.filter((p) => p.id !== periodId);
-        await updateUserPreferences(uid, {
-          activePeriodId: remaining[0]?.id ?? '',
-        });
-      }
+      updateWorkspace((prev) => {
+        const remaining = prev.periods.filter((p) => p.id !== periodId);
+        return {
+          ...prev,
+          periods: remaining,
+          activePeriodId:
+            prev.activePeriodId === periodId ? remaining[0]?.id ?? '' : prev.activePeriodId,
+        };
+      });
     },
-    [uid, profile?.activePeriodId, periods]
+    [updateWorkspace]
   );
 
   const addAiAccount = useCallback(
     async (input: { name: string; provider: string; accentColor: AccentColor }) => {
-      if (!uid) throw new Error('Must be signed in.');
-      return createAiAccount(uid, input);
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.ACCOUNT_NAME_MAX);
+      const cleanProvider = sanitizeText(input.provider, SCHEMA_LIMITS.PROVIDER_MAX);
+      if (!cleanName || !cleanProvider) {
+        throw new Error('Account name and provider are required.');
+      }
+
+      const newId = generateLocalId('ai');
+      const now = Date.now();
+      updateWorkspace((prev) => {
+        const next = [
+          ...prev.aiAccounts,
+          {
+            id: newId,
+            ownerId: LOCAL_OWNER_ID,
+            name: cleanName,
+            provider: cleanProvider,
+            accentColor: input.accentColor,
+            archived: false,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ];
+        next.sort((a, b) => a.name.localeCompare(b.name));
+        return { ...prev, aiAccounts: next };
+      });
+      return newId;
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const editAiAccount = useCallback(
-    async (accountId: string, input: { name: string; provider: string; accentColor: AccentColor }) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await updateAiAccount(uid, accountId, input);
+    async (
+      accountId: string,
+      input: { name: string; provider: string; accentColor: AccentColor }
+    ) => {
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.ACCOUNT_NAME_MAX);
+      const cleanProvider = sanitizeText(input.provider, SCHEMA_LIMITS.PROVIDER_MAX);
+      if (!cleanName || !cleanProvider) {
+        throw new Error('Account name and provider are required.');
+      }
+
+      const now = Date.now();
+      updateWorkspace((prev) => {
+        const next = prev.aiAccounts.map((a) =>
+          a.id === accountId
+            ? {
+                ...a,
+                name: cleanName,
+                provider: cleanProvider,
+                accentColor: input.accentColor,
+                updatedAt: now,
+              }
+            : a
+        );
+        next.sort((a, b) => a.name.localeCompare(b.name));
+        return { ...prev, aiAccounts: next };
+      });
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const toggleArchiveAiAccount = useCallback(
     async (accountId: string, archived: boolean) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await setAiAccountArchived(uid, accountId, archived);
+      const now = Date.now();
+      updateWorkspace((prev) => ({
+        ...prev,
+        aiAccounts: prev.aiAccounts.map((a) =>
+          a.id === accountId ? { ...a, archived, updatedAt: now } : a
+        ),
+      }));
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const addSubject = useCallback(
     async (input: { name: string; targetHoursPerWeek: number; accentColor: AccentColor }) => {
-      if (!uid) throw new Error('Must be signed in.');
-      return createSubject(uid, input);
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.SUBJECT_NAME_MAX);
+      if (!cleanName) throw new Error('Subject name is required.');
+      const clampedHours = Math.min(
+        SCHEMA_LIMITS.SUBJECT_HOURS_MAX,
+        Math.max(SCHEMA_LIMITS.SUBJECT_HOURS_MIN, Number(input.targetHoursPerWeek) || 0)
+      );
+
+      const newId = generateLocalId('subj');
+      const now = Date.now();
+      updateWorkspace((prev) => {
+        const next = [
+          ...prev.subjects,
+          {
+            id: newId,
+            ownerId: LOCAL_OWNER_ID,
+            name: cleanName,
+            targetHoursPerWeek: clampedHours,
+            accentColor: input.accentColor,
+            archived: false,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ];
+        next.sort((a, b) => a.name.localeCompare(b.name));
+        return { ...prev, subjects: next };
+      });
+      return newId;
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const editSubject = useCallback(
@@ -517,58 +382,111 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
       subjectId: string,
       input: { name: string; targetHoursPerWeek: number; accentColor: AccentColor }
     ) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await updateSubject(uid, subjectId, input);
+      const cleanName = sanitizeText(input.name, SCHEMA_LIMITS.SUBJECT_NAME_MAX);
+      if (!cleanName) throw new Error('Subject name is required.');
+      const clampedHours = Math.min(
+        SCHEMA_LIMITS.SUBJECT_HOURS_MAX,
+        Math.max(SCHEMA_LIMITS.SUBJECT_HOURS_MIN, Number(input.targetHoursPerWeek) || 0)
+      );
+
+      const now = Date.now();
+      updateWorkspace((prev) => {
+        const next = prev.subjects.map((s) =>
+          s.id === subjectId
+            ? {
+                ...s,
+                name: cleanName,
+                targetHoursPerWeek: clampedHours,
+                accentColor: input.accentColor,
+                updatedAt: now,
+              }
+            : s
+        );
+        next.sort((a, b) => a.name.localeCompare(b.name));
+        return { ...prev, subjects: next };
+      });
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const toggleArchiveSubject = useCallback(
     async (subjectId: string, archived: boolean) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await setSubjectArchived(uid, subjectId, archived);
+      const now = Date.now();
+      updateWorkspace((prev) => ({
+        ...prev,
+        subjects: prev.subjects.map((s) =>
+          s.id === subjectId ? { ...s, archived, updatedAt: now } : s
+        ),
+      }));
     },
-    [uid]
+    [updateWorkspace]
   );
 
   const saveDailyRecords = useCallback(
     async (patches: DailyRecordPatch[]) => {
-      if (!uid) throw new Error('Must be signed in.');
-      await saveDailyRecordsBatch(uid, dailyRecords, patches);
+      if (patches.length === 0) return;
+      const now = Date.now();
+      updateWorkspace((prev) => {
+        const nextRecords = { ...prev.dailyRecords };
+        for (const patch of patches) {
+          if (!SCHEMA_LIMITS.DATE_KEY_REGEX.test(patch.date)) {
+            throw new Error(`Invalid date key: ${patch.date}`);
+          }
+          const existing = nextRecords[patch.date];
+          nextRecords[patch.date] = {
+            id: patch.date,
+            ownerId: LOCAL_OWNER_ID,
+            date: patch.date,
+            isRestDay: Boolean(patch.isRestDay ?? existing?.isRestDay ?? false),
+            aiStatuses:
+              patch.aiStatuses !== undefined
+                ? sanitizeAiStatuses(patch.aiStatuses)
+                : existing?.aiStatuses ?? {},
+            studySubjectIds:
+              patch.studySubjectIds !== undefined
+                ? sanitizeSubjectIds(patch.studySubjectIds)
+                : existing?.studySubjectIds ?? [],
+            studyLabDsa: Boolean(patch.studyLabDsa ?? existing?.studyLabDsa ?? false),
+            studyLabNm: Boolean(patch.studyLabNm ?? existing?.studyLabNm ?? false),
+            didRead: Boolean(patch.didRead ?? existing?.didRead ?? false),
+            notes:
+              patch.notes !== undefined
+                ? sanitizeText(patch.notes, SCHEMA_LIMITS.NOTES_MAX)
+                : existing?.notes ?? '',
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+          };
+        }
+        return { ...prev, dailyRecords: nextRecords };
+      });
     },
-    [uid, dailyRecords]
+    [updateWorkspace]
   );
 
   const resetAllData = useCallback(async () => {
-    if (!uid) throw new Error('Must be signed in.');
-    await resetUserTrackingData(uid);
-    setDailyRecords({});
-    setPeriods([]);
-  }, [uid]);
+    updateWorkspace((prev) => ({
+      ...prev,
+      activePeriodId: '',
+      periods: [],
+      dailyRecords: {},
+    }));
+  }, [updateWorkspace]);
 
   const value = useMemo<ProflowContextValue>(
     () => ({
-      user,
-      authReady,
-      dataReady: authReady && (!user || profileReady),
-      authError,
-      signingIn,
-      profile,
-      theme: effectiveTheme,
-      calendarType: effectiveCalendarType,
-      periods,
+      theme: workspace.theme,
+      calendarType: workspace.calendarType,
+      periods: workspace.periods,
       activePeriod,
-      aiAccounts,
-      subjects,
-      dailyRecords,
+      aiAccounts: workspace.aiAccounts,
+      subjects: workspace.subjects,
+      dailyRecords: workspace.dailyRecords,
       todayKey,
       isDirty,
       registerUnsavedGuard,
       runWithUnsavedCheck,
       pendingNavigationAction: pendingAction,
       resolvePendingNavigation,
-      signInWithGoogle,
-      signOut,
       setTheme,
       setCalendarType,
       setActivePeriodId,
@@ -585,27 +503,19 @@ export function ProflowProvider({ children }: { children: ReactNode }) {
       resetAllData,
     }),
     [
-      user,
-      authReady,
-      profileReady,
-      authError,
-      signingIn,
-      profile,
-      effectiveTheme,
-      effectiveCalendarType,
-      periods,
+      workspace.theme,
+      workspace.calendarType,
+      workspace.periods,
       activePeriod,
-      aiAccounts,
-      subjects,
-      dailyRecords,
+      workspace.aiAccounts,
+      workspace.subjects,
+      workspace.dailyRecords,
       todayKey,
       isDirty,
       registerUnsavedGuard,
       runWithUnsavedCheck,
       pendingAction,
       resolvePendingNavigation,
-      signInWithGoogle,
-      signOut,
       setTheme,
       setCalendarType,
       setActivePeriodId,

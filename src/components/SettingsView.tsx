@@ -312,7 +312,7 @@ export function SettingsView() {
           Workspace Preferences
         </h2>
         <p className="mt-1 text-xs text-[var(--mute)]">
-          Synced to your account across devices.
+          Saved automatically in this browser.
         </p>
 
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1103,9 +1103,8 @@ export function SettingsView() {
               <span>Reset all my data</span>
             </h2>
             <p className="mt-1 text-xs text-[var(--mute)]">
-              Permanently deletes your daily records and tracking periods from Firestore for your
-              signed-in account. Your AI account names, study subjects, theme, and calendar
-              preference will be kept.
+              Permanently deletes your daily records and tracking periods. Your AI account names,
+              study subjects, theme, and calendar preference will be kept.
             </p>
           </div>
 

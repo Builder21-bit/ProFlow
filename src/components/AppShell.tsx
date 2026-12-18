@@ -5,7 +5,6 @@ import {
   Calendar,
   Clock,
   LayoutDashboard,
-  LogOut,
   Moon,
   Settings,
   Sun,
@@ -38,14 +37,11 @@ const NAV_ITEMS: NavItemConfig[] = [
 
 export function AppShell() {
   const {
-    user,
-    profile,
     theme,
     setTheme,
     periods,
     activePeriod,
     setActivePeriodId,
-    signOut,
     runWithUnsavedCheck,
     pendingNavigationAction,
     resolvePendingNavigation,
@@ -64,14 +60,6 @@ export function AppShell() {
   };
 
   const currentNav = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
-  const displayName = profile?.displayName || user?.displayName || 'PROFLOW User';
-  const email = profile?.email || user?.email || '';
-  const photoURL = profile?.photoURL || user?.photoURL;
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[var(--bg)] text-[var(--ink)]">
@@ -110,50 +98,20 @@ export function AppShell() {
             className="w-full block proflow-mountain-art pointer-events-none select-none"
           />
 
-          <div className="px-3.5 pb-4 pt-1 space-y-2.5">
-            <div className="flex items-center gap-2.5 min-w-0 px-1">
-              {photoURL ? (
-                <img
-                  src={photoURL}
-                  alt={displayName}
-                  referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-full object-cover shrink-0 border border-[var(--line)]"
-                />
+          <div className="px-3.5 pb-4 pt-1">
+            <button
+              type="button"
+              onClick={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle dark or light theme"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-[10px] border border-[var(--line)] bg-[var(--card)]/60 hover:border-[#a62cff] px-3 py-2.5 text-xs font-bold text-[var(--ink)] transition-colors min-h-[40px] cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#fbaa47]" />
               ) : (
-                <div className="h-8 w-8 rounded-full bg-[#7b2cff]/25 text-[#a62cff] dark:text-[#c49bff] flex items-center justify-center text-xs font-bold shrink-0">
-                  {initials || 'PF'}
-                </div>
+                <Moon className="h-4 w-4 text-[#7b2cff]" />
               )}
-              <div className="min-w-0 text-left">
-                <p className="text-xs font-bold text-[var(--ink)] truncate">{displayName}</p>
-                <p className="text-[11px] text-[var(--mute)] truncate">{email}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => void setTheme(theme === 'dark' ? 'light' : 'dark')}
-                aria-label="Toggle dark or light theme"
-                className="inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--card)]/60 hover:border-[#a62cff] px-2.5 py-2 text-xs font-bold text-[var(--ink)] transition-colors min-h-[36px] cursor-pointer"
-              >
-                {theme === 'dark' ? (
-                  <Sun className="h-3.5 w-3.5 text-[#fbaa47]" />
-                ) : (
-                  <Moon className="h-3.5 w-3.5 text-[#7b2cff]" />
-                )}
-                <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => runWithUnsavedCheck(() => void signOut())}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[var(--line)] bg-[var(--card)]/60 hover:border-[#fbaa47] hover:text-[#fbaa47] px-2.5 py-2 text-xs font-bold text-[var(--mute)] transition-colors min-h-[36px] cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Sign out</span>
-              </button>
-            </div>
+              <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+            </button>
           </div>
         </div>
       </aside>
@@ -199,14 +157,6 @@ export function AppShell() {
             ) : (
               <Moon className="h-4 w-4 text-[#7b2cff]" />
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => runWithUnsavedCheck(() => void signOut())}
-            aria-label="Sign out"
-            className="inline-flex items-center justify-center rounded-[9px] border border-[var(--line)] bg-[var(--card)] text-[var(--mute)] hover:text-[#fbaa47] min-h-[36px] min-w-[36px] shrink-0 cursor-pointer"
-          >
-            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </header>
