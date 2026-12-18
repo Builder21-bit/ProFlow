@@ -1,0 +1,285 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user settings, profile preferences, and active tracking period selection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "minLength": 3,
+          "description": "User email address from Google Sign-In (private PII)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "minLength": 1,
+          "description": "User display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional profile photo URL."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "description": "Preferred visual theme."
+        },
+        "calendarType": {
+          "type": "string",
+          "enum": ["gregorian", "nepali"],
+          "description": "Preferred calendar system (Gregorian or Bikram Sambat)."
+        },
+        "activePeriodId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
+          "description": "Currently selected tracking period ID, or empty string."
+        },
+        "defaultsSeeded": {
+          "type": "boolean",
+          "description": "Whether default AI accounts and study subjects have been seeded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "email", "displayName", "theme", "calendarType", "activePeriodId", "createdAt", "updatedAt"]
+    },
+    "TrackingPeriod": {
+      "title": "TrackingPeriod",
+      "description": "Non-overlapping date range selected by the user for productivity filtering.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable name for the tracking period."
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local Gregorian start date (YYYY-MM-DD)."
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local Gregorian end date (YYYY-MM-DD)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "name", "startDate", "endDate", "createdAt", "updatedAt"]
+    },
+    "AiAccount": {
+      "title": "AiAccount",
+      "description": "Tracked AI subscription or account that can be renamed or archived without altering past records.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Account display label."
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "AI platform provider name."
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["purple", "violet", "blue", "emerald", "amber"],
+          "description": "Visual accent token."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the account is archived from active logging."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "name", "provider", "accentColor", "archived", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Study subject that can be renamed or archived without altering past records or scores.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Subject title."
+        },
+        "targetHoursPerWeek": {
+          "type": "number",
+          "description": "Optional weekly study goal in hours."
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["purple", "violet", "blue", "emerald", "amber"],
+          "description": "Visual accent token."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the subject is archived from active logging."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "name", "targetHoursPerWeek", "accentColor", "archived", "createdAt", "updatedAt"]
+    },
+    "DailyRecord": {
+      "title": "DailyRecord",
+      "description": "Daily productivity record keyed by local YYYY-MM-DD date independent of tracking periods.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner user UID."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Local YYYY-MM-DD date matching document ID."
+        },
+        "isRestDay": {
+          "type": "boolean",
+          "description": "Shared Rest Day flag applying across all trackers."
+        },
+        "aiStatuses": {
+          "type": "object",
+          "description": "Map of accountId to status (building | pending | idle)."
+        },
+        "studySubjectIds": {
+          "type": "array",
+          "description": "List of completed subject IDs for the day."
+        },
+        "studyLabDsa": {
+          "type": "boolean",
+          "description": "Wednesday/Thursday required DSA Lab Sheet checkbox."
+        },
+        "studyLabNm": {
+          "type": "boolean",
+          "description": "Wednesday/Thursday required Numerical Methods Lab checkbox."
+        },
+        "didRead": {
+          "type": "boolean",
+          "description": "Daily reading completion flag."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional daily note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "date", "isRestDay", "aiStatuses", "studySubjectIds", "studyLabDsa", "studyLabNm", "didRead", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user settings and profile document."
+    },
+    "/users/{userId}/periods/{periodId}": {
+      "schema": { "$ref": "#/entities/TrackingPeriod" },
+      "description": "User tracking periods (startDate..endDate)."
+    },
+    "/users/{userId}/aiAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/AiAccount" },
+      "description": "User AI accounts for tracking."
+    },
+    "/users/{userId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "User study subjects for tracking."
+    },
+    "/users/{userId}/dailyRecords/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyRecord" },
+      "description": "User daily records keyed by local YYYY-MM-DD."
+    }
+  }
+}

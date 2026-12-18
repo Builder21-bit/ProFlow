@@ -1,0 +1,96 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Figtree', system-ui, -apple-system, sans-serif;
+    --font-body: 'Figtree', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --bg: #eef0fc;
+    --side: #e3e5fa;
+    --card: #ffffff;
+    --line: #d2d5f2;
+    --ink: #14163c;
+    --mute: #555a8a;
+    --v: #7b2cff;
+    --v2: #a62cff;
+  }
+
+  html {
+    font-family: var(--font-body);
+    color-scheme: light;
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --bg: #0b0d2b;
+    --side: #10123a;
+    --card: #15183f;
+    --line: #2b2f66;
+    --ink: #ffffff;
+    --mute: #aaaddc;
+    --v: #7b2cff;
+    --v2: #a62cff;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.proflow-logo-img {
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg);
+}
+
+html.dark .proflow-logo-img {
+  mix-blend-mode: lighten;
+  filter: none;
+}
+
+.proflow-mountain-art {
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 80%, transparent);
+  mask-image: linear-gradient(transparent, #000 30%, #000 80%, transparent);
+}
+
+/* 3D Flip Transition for Calendar View <-> Table View */
+.flip-stage {
+  perspective: 1800px;
+}
+
+.flip-card {
+  transform-style: preserve-3d;
+  transition: transform 480ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.flip-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

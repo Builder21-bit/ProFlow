@@ -1,0 +1,6 @@
+{
+  "name": "PROFLOW",
+  "description": "Personal productivity tracking workspace for AI usage, study sessions, and reading logs with Gregorian and Bikram Sambat calendars.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
